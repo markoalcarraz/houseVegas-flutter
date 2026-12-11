@@ -1,30 +1,29 @@
 import 'package:flutter/material.dart';
 
+import '../data/local/contracts_ops.dart';
 import '../data/local/db.dart';
+import '../data/local/ledger_ops.dart';
+import '../data/local/maintenance_ops.dart';
 import '../domain/enums.dart';
 import '../domain/labels.dart';
 import '../domain/money.dart';
 import '../domain/rules.dart';
+import '../session.dart';
+import 'contract_detail_page.dart';
+import 'contract_form_page.dart';
 import 'room_form_page.dart';
 import 'status_colors.dart';
+import 'tickets_page.dart';
+import 'widgets.dart';
 
 class RoomDetailPage extends StatelessWidget {
-  const RoomDetailPage({super.key, required this.db, required this.roomId});
-  final AppDb db;
+  const RoomDetailPage({super.key, required this.roomId});
   final String roomId;
-
-  Future<void> _run(BuildContext context, Future<void> Function() action) async {
-    try {
-      await action();
-    } on DomainException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
+    final session = Session.of(context);
+    final db = session.db;
     return StreamBuilder<RoomView?>(
       stream: db.watchRoomView(roomId),
       builder: (context, s) {
@@ -45,78 +44,215 @@ class RoomDetailPage extends StatelessWidget {
           appBar: AppBar(
             title: Text('Habitación ${r.code}'),
             actions: [
-              IconButton(
-                tooltip: 'Editar',
-                icon: const Icon(Icons.edit),
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => RoomFormPage(db: db, room: r))),
-              ),
-              IconButton(
-                tooltip: 'Eliminar',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _confirmDelete(context, r),
-              ),
+              if (session.isAdmin) ...[
+                IconButton(
+                  tooltip: 'Editar',
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoomFormPage(room: r))),
+                ),
+                IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    if (!await confirm(context, '¿Eliminar habitación ${r.code}?', ok: 'Eliminar')) return;
+                    if (!context.mounted) return;
+                    if (await guarded(context, () => db.deleteRoom(r.id)) && context.mounted) Navigator.pop(context);
+                  },
+                ),
+              ],
             ],
           ),
+          floatingActionButton: FloatingActionButton.extended(
+            icon: const Icon(Icons.add),
+            label: const Text('Contrato / estadía'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContractFormPage(room: r))),
+          ),
           body: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              Chip(
-                label: Text(roomStatusLabel[v.status]!,
-                    style: const TextStyle(color: Colors.white)),
-                backgroundColor: roomStatusColor[v.status],
-              ),
-              ListTile(title: const Text('Piso'), trailing: Text('${r.floor}')),
-              ListTile(title: const Text('Tipo'), trailing: Text(r.type.isEmpty ? '—' : r.type)),
-              ListTile(title: const Text('Tarifa mensual'), trailing: Text(rate(r.monthlyRateCents))),
-              ListTile(title: const Text('Tarifa por noche'), trailing: Text(rate(r.nightlyRateCents))),
-              ListTile(title: const Text('Tarifa por hora'), trailing: Text(rate(r.hourlyRateCents))),
-              if (r.notes.isNotEmpty) ListTile(title: const Text('Notas'), subtitle: Text(r.notes)),
-              ListTile(
-                title: const Text('Sincronización'),
-                trailing: Text(syncStatusLabel[r.syncStatus]!),
-              ),
-              const Divider(),
-              Text('Bloqueo manual', style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
+              Wrap(spacing: 8, children: [
+                Chip(
+                  label: Text(roomStatusLabel[v.status]!, style: const TextStyle(color: Colors.white)),
+                  backgroundColor: roomStatusColor[v.status],
+                ),
+                Chip(label: Text('Piso ${r.floor}')),
+                if (r.type.isNotEmpty) Chip(label: Text(r.type)),
+                Chip(label: Text(syncStatusLabel[r.syncStatus]!)),
+              ]),
+              Text('Mensual ${rate(r.monthlyRateCents)} · Noche ${rate(r.nightlyRateCents)} · Hora ${rate(r.hourlyRateCents)}'),
+              if (r.notes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(r.notes)),
+              const SectionTitle('Bloqueo manual'),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(
+                  label: const Text('Lista'),
+                  selected: r.blockStatus == null,
+                  onSelected: (_) => guarded(context, () => db.setRoomBlock(r.id, null)),
+                ),
+                for (final b in RoomBlock.values)
                   ChoiceChip(
-                    label: const Text('Lista'),
-                    selected: r.blockStatus == null,
-                    onSelected: (_) => _run(context, () => db.setRoomBlock(r.id, null)),
+                    label: Text(roomBlockLabel[b]!),
+                    selected: r.blockStatus == b,
+                    onSelected: (_) => guarded(context, () => db.setRoomBlock(r.id, b)),
                   ),
-                  for (final b in RoomBlock.values)
-                    ChoiceChip(
-                      label: Text(roomBlockLabel[b]!),
-                      selected: r.blockStatus == b,
-                      onSelected: (_) => _run(context, () => db.setRoomBlock(r.id, b)),
-                    ),
-                ],
-              ),
+              ]),
+              _Contracts(roomId: r.id),
+              _Readings(room: r),
+              SectionTitle('Incidencias',
+                  trailing: TextButton.icon(
+                    icon: const Icon(Icons.add),
+                    label: const Text('Nueva'),
+                    onPressed: () => showTicketDialog(context, roomId: r.id),
+                  )),
+              TicketList(roomId: r.id),
             ],
           ),
         );
       },
     );
   }
+}
 
-  Future<void> _confirmDelete(BuildContext context, Room r) async {
+class _Contracts extends StatelessWidget {
+  const _Contracts({required this.roomId});
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context) {
+    final db = Session.of(context).db;
+    return StreamBuilder<List<ContractView>>(
+      stream: db.watchContractViews(roomId: roomId),
+      builder: (context, s) {
+        final list = s.data ?? [];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SectionTitle('Contratos y estadías'),
+          if (list.isEmpty) const Text('Sin contratos'),
+          for (final v in list.take(10))
+            Card(
+              child: ListTile(
+                title: Text(v.occupant.fullName),
+                subtitle: Text('${contractStatusLabel[v.contract.status]} · ${billingCycleLabel[v.contract.billingCycle]}\n'
+                    '${formatDateTime(v.contract.startAt)} → ${v.contract.endAt == null ? 'indefinido' : formatDateTime(v.contract.endAt!)}'),
+                isThreeLine: true,
+                trailing: v.balanceCents > 0
+                    ? Text(formatSoles(v.balanceCents), style: const TextStyle(color: Colors.red))
+                    : null,
+                onTap: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => ContractDetailPage(contractId: v.contract.id))),
+              ),
+            ),
+        ]);
+      },
+    );
+  }
+}
+
+class _Readings extends StatelessWidget {
+  const _Readings({required this.room});
+  final Room room;
+
+  @override
+  Widget build(BuildContext context) {
+    final db = Session.of(context).db;
+    return StreamBuilder<List<MeterReading>>(
+      stream: db.watchReadings(room.id),
+      builder: (context, s) {
+        final list = s.data ?? [];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionTitle('Medidores',
+              trailing: TextButton.icon(
+                icon: const Icon(Icons.add),
+                label: const Text('Lectura'),
+                onPressed: () => _addReading(context),
+              )),
+          if (list.isEmpty) const Text('Sin lecturas'),
+          for (final m in list.take(6))
+            ListTile(
+              dense: true,
+              leading: Icon(m.meter == MeterType.electric ? Icons.bolt : Icons.water_drop),
+              title: Text('${formatMilli(m.valueMilli)} ${m.meter == MeterType.electric ? 'kWh' : 'm³'}'),
+              subtitle: Text(formatDateTime(m.readAt)),
+            ),
+        ]);
+      },
+    );
+  }
+
+  Future<void> _addReading(BuildContext context) async {
+    final db = Session.of(context).db;
+    var meter = MeterType.electric;
+    final value = TextEditingController();
+    final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text('¿Eliminar habitación ${r.code}?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Eliminar')),
-        ],
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Nueva lectura'),
+          content: Form(
+            key: form,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SegmentedButton<MeterType>(
+                segments: [
+                  for (final t in MeterType.values) ButtonSegment(value: t, label: Text(meterTypeLabel[t]!)),
+                ],
+                selected: {meter},
+                onSelectionChanged: (s) => set(() => meter = s.first),
+              ),
+              TextFormField(
+                controller: value,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Lectura del medidor'),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                validator: (v) {
+                  try {
+                    return parseMilli(v ?? '') == null ? 'Obligatorio' : null;
+                  } on FormatException {
+                    return 'Valor inválido (hasta 3 decimales)';
+                  }
+                },
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+            FilledButton(
+                onPressed: () => form.currentState!.validate() ? Navigator.pop(c, true) : null,
+                child: const Text('Guardar')),
+          ],
+        ),
       ),
     );
     if (ok != true || !context.mounted) return;
-    await _run(context, () async {
-      await db.deleteRoom(r.id);
-      if (context.mounted) Navigator.pop(context);
-    });
+    late (MeterReading, MeterReading?) saved;
+    if (!await guarded(context, () async {
+      saved = await db.addReading(roomId: room.id, meter: meter, valueMilli: parseMilli(value.text)!);
+    })) {
+      return;
+    }
+
+    // Offer the utility charge to the active contract.
+    final (reading, prev) = saved;
+    final tariff = await db.tariffCents(meter);
+    final active = (await db.watchContractViews(roomId: room.id, onlyActive: true).first).firstOrNull;
+    if (prev == null || tariff == null || active == null || !context.mounted) return;
+    final amount = utilityChargeCents(prev.valueMilli, reading.valueMilli, tariff);
+    if (amount <= 0) return;
+    final consumption = formatMilli(reading.valueMilli - prev.valueMilli);
+    if (!await confirm(context, '¿Cargar ${formatSoles(amount)} a ${active.occupant.fullName}?',
+        body: 'Consumo de ${meterTypeLabel[meter]}: $consumption', ok: 'Cargar')) {
+      return;
+    }
+    if (!context.mounted) return;
+    await guarded(
+      context,
+      () => db.addCharge(
+        contractId: active.contract.id,
+        type: ChargeType.utility,
+        amountCents: amount,
+        period: periodOf(reading.readAt),
+        dueDate: DateTime.now(),
+        description: '${meterTypeLabel[meter]}: $consumption',
+      ),
+      success: 'Cargo registrado',
+    );
   }
 }

@@ -11,15 +11,27 @@ String formatSoles(int cents) {
 }
 
 /// "1234.5" / "1234,50" / "S/ 1,234.50" -> 123450. Empty -> null. Invalid -> FormatException.
-int? parseSoles(String input) {
-  var s = input.replaceAll(RegExp(r'[S/\s]'), '');
+int? parseSoles(String input) => _parseFixed(input.replaceAll(RegExp(r'[S/\s]'), ''), 2);
+
+/// Meter value "1234.567" -> 1234567 (milli-units). Empty -> null.
+int? parseMilli(String input) => _parseFixed(input.trim(), 3);
+
+/// 1234567 -> "1234.567"
+String formatMilli(int milli) =>
+    '${milli ~/ 1000}.${(milli % 1000).toString().padLeft(3, '0')}';
+
+int? _parseFixed(String s, int decimals) {
   if (s.isEmpty) return null;
-  // Comma as decimal separator only when there is no dot and ≤2 trailing digits.
-  if (!s.contains('.') && RegExp(r',\d{1,2}$').hasMatch(s)) {
+  // Comma as decimal separator only when there is no dot and it ends the number.
+  if (!s.contains('.') && RegExp(',\\d{1,$decimals}\$').hasMatch(s)) {
     s = s.replaceFirst(',', '.');
   }
   s = s.replaceAll(',', '');
-  final m = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(s);
-  if (m == null) throw FormatException('Monto inválido: $input');
-  return int.parse(m[1]!) * 100 + int.parse((m[2] ?? '0').padRight(2, '0'));
+  final m = RegExp('^(\\d+)(?:\\.(\\d{1,$decimals}))?\$').firstMatch(s);
+  if (m == null) throw FormatException('Valor inválido: $s');
+  var scale = 1;
+  for (var i = 0; i < decimals; i++) {
+    scale *= 10;
+  }
+  return int.parse(m[1]!) * scale + int.parse((m[2] ?? '0').padRight(decimals, '0'));
 }

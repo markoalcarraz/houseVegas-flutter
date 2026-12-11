@@ -9,13 +9,13 @@ import '../../domain/rules.dart';
 
 part 'db.g.dart';
 
-const _uuid = Uuid();
+const uuid = Uuid();
 
 /// Columns every synced table carries. `id` is a client UUID and is also the
 /// MySQL primary key, so no separate server_id is needed.
 /// `version` is assigned by the server (0 = never synced) and used as base_version.
 mixin SyncColumns on Table {
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(() => uuid.v4())();
   IntColumn get version => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
@@ -108,10 +108,11 @@ class SyncQueue extends Table {
   TextColumn get idempotencyKey => text().unique()();
   IntColumn get attemptCount => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
+  TextColumn get conflictJson => text().nullable()(); // server row on conflict
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 }
 
-/// Key/value: last_cursor, last_sync_at.
+/// Key/value: session, last_cursor, last_sync_at, tariffs, device_id.
 class SyncMeta extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
@@ -148,26 +149,83 @@ class AppDb extends _$AppDb {
             ));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          if (from < 2) await m.addColumn(syncQueue, syncQueue.conflictJson);
+        },
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
 
-  // ---------- outbox ----------
+  /// Entity name == SQLite table == MySQL table.
+  late final Map<String, TableInfo<Table, DataClass>> syncTables = {
+    for (final t in <TableInfo<Table, DataClass>>[
+      rooms, occupants, contracts, charges, payments, meterReadings, maintenanceTickets,
+    ])
+      t.actualTableName: t,
+  };
 
-  /// Must be called inside the same transaction as the write it records.
-  Future<void> _enqueue(String entity, String id, int baseVersion,
-      Map<String, dynamic> payload,
-      {bool delete = false}) {
+  /// Server JSON -> local row, per entity.
+  static final Map<String, Insertable<DataClass> Function(Map<String, dynamic>)> fromJsonByEntity = {
+    'rooms': Room.fromJson,
+    'occupants': Occupant.fromJson,
+    'contracts': Contract.fromJson,
+    'charges': Charge.fromJson,
+    'payments': Payment.fromJson,
+    'meter_readings': MeterReading.fromJson,
+    'maintenance_tickets': MaintenanceTicket.fromJson,
+  };
+
+  // ---------- meta ----------
+
+  Future<String?> getMeta(String key) async =>
+      (await (select(syncMeta)..where((m) => m.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> setMeta(String key, String? value) => value == null
+      ? (delete(syncMeta)..where((m) => m.key.equals(key))).go()
+      : into(syncMeta).insertOnConflictUpdate(SyncMetaData(key: key, value: value));
+
+  Stream<String?> watchMeta(String key) => (select(syncMeta)..where((m) => m.key.equals(key)))
+      .watchSingleOrNull()
+      .map((m) => m?.value);
+
+  // ---------- synced writes (row + outbox in one transaction) ----------
+
+  Future<T> insertSynced<T extends DataClass>(TableInfo<Table, T> t, Insertable<T> data) =>
+      transaction(() async {
+        final row = await into(t).insertReturning(data);
+        await _enqueue(t.actualTableName, row);
+        return row;
+      });
+
+  Future<T> updateSynced<T extends DataClass>(TableInfo<Table, T> t, String id, Insertable<T> data,
+          {bool delete = false}) =>
+      transaction(() async {
+        final idCol = t.columnsByName['id']! as GeneratedColumn<String>;
+        final rows = await (update(t)..where((_) => idCol.equals(id))).writeReturning(RawValuesInsertable<T>({
+          ...data.toColumns(true),
+          'updated_at': Variable(DateTime.now()),
+          'sync_status': Variable(SyncStatus.pending.name),
+        }));
+        if (rows.isEmpty) throw DomainException('Registro no encontrado');
+        await _enqueue(t.actualTableName, rows.single, delete: delete);
+        return rows.single;
+      });
+
+  Future<T> softDeleteSynced<T extends DataClass>(TableInfo<Table, T> t, String id) =>
+      updateSynced(t, id, RawValuesInsertable<T>({'deleted_at': Variable(DateTime.now())}), delete: true);
+
+  Future<void> _enqueue(String entity, DataClass row, {bool delete = false}) {
+    final json = row.toJson();
     return into(syncQueue).insert(SyncQueueCompanion.insert(
       entity: entity,
-      entityId: id,
+      entityId: json['id'] as String,
       op: delete ? 'delete' : 'upsert',
-      payloadJson: jsonEncode(payload),
-      baseVersion: baseVersion,
-      idempotencyKey: _uuid.v4(),
+      payloadJson: jsonEncode(json),
+      baseVersion: json['version'] as int,
+      idempotencyKey: uuid.v4(),
     ));
     // ponytail: no coalescing of repeated edits to the same row; compact the
     // queue if pending counts grow large between syncs.
@@ -175,18 +233,16 @@ class AppDb extends _$AppDb {
 
   Stream<int> watchPendingCount() {
     final c = syncQueue.seq.count();
-    return (selectOnly(syncQueue)..addColumns([c]))
-        .map((r) => r.read(c)!)
-        .watchSingle();
+    return (selectOnly(syncQueue)..addColumns([c])).map((r) => r.read(c)!).watchSingle();
   }
 
   // ---------- rooms ----------
 
   /// Re-emits whenever rooms, contracts or tickets change.
-  Stream<List<RoomView>> watchRoomViews() => customSelect('SELECT 1',
-          readsFrom: {rooms, contracts, maintenanceTickets})
-      .watch()
-      .asyncMap((_) => _loadRoomViews());
+  Stream<List<RoomView>> watchRoomViews() =>
+      customSelect('SELECT 1', readsFrom: {rooms, contracts, maintenanceTickets})
+          .watch()
+          .asyncMap((_) => _loadRoomViews());
 
   Future<List<RoomView>> _loadRoomViews() async {
     final rs = await (select(rooms)
@@ -217,8 +273,12 @@ class AppDb extends _$AppDb {
     ];
   }
 
-  Stream<RoomView?> watchRoomView(String id) => watchRoomViews()
-      .map((l) => l.where((v) => v.room.id == id).firstOrNull);
+  Stream<RoomView?> watchRoomView(String id) =>
+      watchRoomViews().map((l) => l.where((v) => v.room.id == id).firstOrNull);
+
+  Future<RoomStatus> roomStatus(String id) async =>
+      (await _loadRoomViews()).firstWhere((v) => v.room.id == id,
+          orElse: () => throw DomainException('Habitación no encontrada')).status;
 
   /// Creates (id == null) or updates a room. Returns its id.
   Future<String> saveRoom({
@@ -244,9 +304,7 @@ class AppDb extends _$AppDb {
                 r.deletedAt.isNull() &
                 (id == null ? const Constant(true) : r.id.equals(id).not())))
           .get();
-      if (dup.isNotEmpty) {
-        throw DomainException('Ya existe la habitación $code');
-      }
+      if (dup.isNotEmpty) throw DomainException('Ya existe la habitación $code');
       final data = RoomsCompanion(
         floor: Value(floor),
         code: Value(code),
@@ -256,18 +314,13 @@ class AppDb extends _$AppDb {
         hourlyRateCents: Value(hourlyRateCents),
         notes: Value(notes.trim()),
       );
-      final Room row = id == null
-          ? await into(rooms).insertReturning(data)
-          : await _updateRoom(id, data);
-      await _enqueue('rooms', row.id, row.version, row.toJson());
+      final row = id == null ? await insertSynced(rooms, data) : await updateSynced(rooms, id, data);
       return row.id;
     });
   }
 
-  Future<void> setRoomBlock(String id, RoomBlock? block) => transaction(() async {
-        final row = await _updateRoom(id, RoomsCompanion(blockStatus: Value(block)));
-        await _enqueue('rooms', row.id, row.version, row.toJson());
-      });
+  Future<void> setRoomBlock(String id, RoomBlock? block) =>
+      updateSynced<Room>(rooms, id, RoomsCompanion(blockStatus: Value(block)));
 
   Future<void> deleteRoom(String id) => transaction(() async {
         final open = await (select(contracts)
@@ -279,18 +332,6 @@ class AppDb extends _$AppDb {
         if (open.isNotEmpty) {
           throw DomainException('La habitación tiene un contrato o reserva vigente');
         }
-        final row = await _updateRoom(id, RoomsCompanion(deletedAt: Value(DateTime.now())));
-        await _enqueue('rooms', row.id, row.version, row.toJson(), delete: true);
+        await softDeleteSynced(rooms, id);
       });
-
-  Future<Room> _updateRoom(String id, RoomsCompanion data) async {
-    final rows = await (update(rooms)..where((r) => r.id.equals(id))).writeReturning(
-      data.copyWith(
-        updatedAt: Value(DateTime.now()),
-        syncStatus: const Value(SyncStatus.pending),
-      ),
-    );
-    if (rows.isEmpty) throw DomainException('Habitación no encontrada');
-    return rows.single;
-  }
 }

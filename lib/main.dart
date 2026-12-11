@@ -1,14 +1,29 @@
 import 'package:flutter/material.dart';
 
 import 'data/local/db.dart';
-import 'ui/floors_page.dart';
+import 'session.dart';
+import 'ui/home_page.dart';
+import 'ui/login_page.dart';
 
-void main() {
-  final db = AppDb();
-  runApp(MaterialApp(
-    title: 'House Vegas',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: const Color(0xFF6A1B9A), useMaterial3: true),
-    home: FloorsPage(db: db),
-  ));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final session = Session(AppDb());
+  await session.load();
+  runApp(SessionScope(session: session, child: const HouseVegasApp()));
+}
+
+class HouseVegasApp extends StatelessWidget {
+  const HouseVegasApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = Session.of(context);
+    return MaterialApp(
+      title: 'House Vegas',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: const Color(0xFF6A1B9A), useMaterial3: true),
+      // Key forces a fresh navigator on login/logout.
+      home: session.loggedIn ? HomePage(key: ValueKey(session.username)) : const LoginPage(),
+    );
+  }
 }

@@ -30,3 +30,5 @@ enum MeterType { electric, water }
 enum TicketStatus { open, inProgress, resolved, cancelled }
 
 enum TicketPriority { low, medium, high }
+
+enum UserRole { admin, operator }

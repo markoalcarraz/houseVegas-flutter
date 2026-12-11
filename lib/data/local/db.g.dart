@@ -16,7 +16,7 @@ class $RoomsTable extends Rooms with TableInfo<$RoomsTable, Room> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -838,7 +838,7 @@ class $OccupantsTable extends Occupants
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -1484,7 +1484,7 @@ class $ContractsTable extends Contracts
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -2411,7 +2411,7 @@ class $ChargesTable extends Charges with TableInfo<$ChargesTable, Charge> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -3182,7 +3182,7 @@ class $PaymentsTable extends Payments with TableInfo<$PaymentsTable, Payment> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -3904,7 +3904,7 @@ class $MeterReadingsTable extends MeterReadings
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -4517,7 +4517,7 @@ class $MaintenanceTicketsTable extends MaintenanceTickets
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    clientDefault: () => _uuid.v4(),
+    clientDefault: () => uuid.v4(),
   );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
@@ -5381,6 +5381,17 @@ class $SyncQueueTable extends SyncQueue
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _conflictJsonMeta = const VerificationMeta(
+    'conflictJson',
+  );
+  @override
+  late final GeneratedColumn<String> conflictJson = GeneratedColumn<String>(
+    'conflict_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -5404,6 +5415,7 @@ class $SyncQueueTable extends SyncQueue
     idempotencyKey,
     attemptCount,
     lastError,
+    conflictJson,
     createdAt,
   ];
   @override
@@ -5493,6 +5505,15 @@ class $SyncQueueTable extends SyncQueue
         lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
       );
     }
+    if (data.containsKey('conflict_json')) {
+      context.handle(
+        _conflictJsonMeta,
+        conflictJson.isAcceptableOrUnknown(
+          data['conflict_json']!,
+          _conflictJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -5544,6 +5565,10 @@ class $SyncQueueTable extends SyncQueue
         DriftSqlType.string,
         data['${effectivePrefix}last_error'],
       ),
+      conflictJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conflict_json'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -5567,6 +5592,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
   final String idempotencyKey;
   final int attemptCount;
   final String? lastError;
+  final String? conflictJson;
   final DateTime createdAt;
   const SyncQueueData({
     required this.seq,
@@ -5578,6 +5604,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
     required this.idempotencyKey,
     required this.attemptCount,
     this.lastError,
+    this.conflictJson,
     required this.createdAt,
   });
   @override
@@ -5593,6 +5620,9 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
     map['attempt_count'] = Variable<int>(attemptCount);
     if (!nullToAbsent || lastError != null) {
       map['last_error'] = Variable<String>(lastError);
+    }
+    if (!nullToAbsent || conflictJson != null) {
+      map['conflict_json'] = Variable<String>(conflictJson);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -5611,6 +5641,9 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
       lastError: lastError == null && nullToAbsent
           ? const Value.absent()
           : Value(lastError),
+      conflictJson: conflictJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conflictJson),
       createdAt: Value(createdAt),
     );
   }
@@ -5630,6 +5663,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
       idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
       attemptCount: serializer.fromJson<int>(json['attemptCount']),
       lastError: serializer.fromJson<String?>(json['lastError']),
+      conflictJson: serializer.fromJson<String?>(json['conflictJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -5646,6 +5680,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
       'idempotencyKey': serializer.toJson<String>(idempotencyKey),
       'attemptCount': serializer.toJson<int>(attemptCount),
       'lastError': serializer.toJson<String?>(lastError),
+      'conflictJson': serializer.toJson<String?>(conflictJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -5660,6 +5695,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
     String? idempotencyKey,
     int? attemptCount,
     Value<String?> lastError = const Value.absent(),
+    Value<String?> conflictJson = const Value.absent(),
     DateTime? createdAt,
   }) => SyncQueueData(
     seq: seq ?? this.seq,
@@ -5671,6 +5707,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     attemptCount: attemptCount ?? this.attemptCount,
     lastError: lastError.present ? lastError.value : this.lastError,
+    conflictJson: conflictJson.present ? conflictJson.value : this.conflictJson,
     createdAt: createdAt ?? this.createdAt,
   );
   SyncQueueData copyWithCompanion(SyncQueueCompanion data) {
@@ -5692,6 +5729,9 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
           ? data.attemptCount.value
           : this.attemptCount,
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      conflictJson: data.conflictJson.present
+          ? data.conflictJson.value
+          : this.conflictJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -5708,6 +5748,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
           ..write('idempotencyKey: $idempotencyKey, ')
           ..write('attemptCount: $attemptCount, ')
           ..write('lastError: $lastError, ')
+          ..write('conflictJson: $conflictJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -5724,6 +5765,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
     idempotencyKey,
     attemptCount,
     lastError,
+    conflictJson,
     createdAt,
   );
   @override
@@ -5739,6 +5781,7 @@ class SyncQueueData extends DataClass implements Insertable<SyncQueueData> {
           other.idempotencyKey == this.idempotencyKey &&
           other.attemptCount == this.attemptCount &&
           other.lastError == this.lastError &&
+          other.conflictJson == this.conflictJson &&
           other.createdAt == this.createdAt);
 }
 
@@ -5752,6 +5795,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
   final Value<String> idempotencyKey;
   final Value<int> attemptCount;
   final Value<String?> lastError;
+  final Value<String?> conflictJson;
   final Value<DateTime> createdAt;
   const SyncQueueCompanion({
     this.seq = const Value.absent(),
@@ -5763,6 +5807,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
     this.idempotencyKey = const Value.absent(),
     this.attemptCount = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.conflictJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   SyncQueueCompanion.insert({
@@ -5775,6 +5820,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
     required String idempotencyKey,
     this.attemptCount = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.conflictJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : entity = Value(entity),
        entityId = Value(entityId),
@@ -5792,6 +5838,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
     Expression<String>? idempotencyKey,
     Expression<int>? attemptCount,
     Expression<String>? lastError,
+    Expression<String>? conflictJson,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -5804,6 +5851,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
       if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
       if (attemptCount != null) 'attempt_count': attemptCount,
       if (lastError != null) 'last_error': lastError,
+      if (conflictJson != null) 'conflict_json': conflictJson,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -5818,6 +5866,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
     Value<String>? idempotencyKey,
     Value<int>? attemptCount,
     Value<String?>? lastError,
+    Value<String?>? conflictJson,
     Value<DateTime>? createdAt,
   }) {
     return SyncQueueCompanion(
@@ -5830,6 +5879,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
       attemptCount: attemptCount ?? this.attemptCount,
       lastError: lastError ?? this.lastError,
+      conflictJson: conflictJson ?? this.conflictJson,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -5864,6 +5914,9 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
     if (lastError.present) {
       map['last_error'] = Variable<String>(lastError.value);
     }
+    if (conflictJson.present) {
+      map['conflict_json'] = Variable<String>(conflictJson.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -5882,6 +5935,7 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
           ..write('idempotencyKey: $idempotencyKey, ')
           ..write('attemptCount: $attemptCount, ')
           ..write('lastError: $lastError, ')
+          ..write('conflictJson: $conflictJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -9891,6 +9945,7 @@ typedef $$SyncQueueTableCreateCompanionBuilder = SyncQueueCompanion Function({
   required String idempotencyKey,
   Value<int> attemptCount,
   Value<String?> lastError,
+  Value<String?> conflictJson,
   Value<DateTime> createdAt,
 });
 typedef $$SyncQueueTableUpdateCompanionBuilder = SyncQueueCompanion Function({
@@ -9903,6 +9958,7 @@ typedef $$SyncQueueTableUpdateCompanionBuilder = SyncQueueCompanion Function({
   Value<String> idempotencyKey,
   Value<int> attemptCount,
   Value<String?> lastError,
+  Value<String?> conflictJson,
   Value<DateTime> createdAt,
 });
 
@@ -9957,6 +10013,11 @@ class $$SyncQueueTableFilterComposer
 
   ColumnFilters<String> get lastError => $composableBuilder(
     column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conflictJson => $composableBuilder(
+    column: $table.conflictJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10020,6 +10081,11 @@ class $$SyncQueueTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get conflictJson => $composableBuilder(
+    column: $table.conflictJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -10070,6 +10136,11 @@ class $$SyncQueueTableAnnotationComposer
   GeneratedColumn<String> get lastError =>
       $composableBuilder(column: $table.lastError, builder: (column) => column);
 
+  GeneratedColumn<String> get conflictJson => $composableBuilder(
+    column: $table.conflictJson,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 }
@@ -10114,6 +10185,7 @@ class $$SyncQueueTableTableManager
                 Value<String> idempotencyKey = const Value.absent(),
                 Value<int> attemptCount = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<String?> conflictJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SyncQueueCompanion(
                 seq: seq,
@@ -10125,6 +10197,7 @@ class $$SyncQueueTableTableManager
                 idempotencyKey: idempotencyKey,
                 attemptCount: attemptCount,
                 lastError: lastError,
+                conflictJson: conflictJson,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -10138,6 +10211,7 @@ class $$SyncQueueTableTableManager
                 required String idempotencyKey,
                 Value<int> attemptCount = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<String?> conflictJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SyncQueueCompanion.insert(
                 seq: seq,
@@ -10149,6 +10223,7 @@ class $$SyncQueueTableTableManager
                 idempotencyKey: idempotencyKey,
                 attemptCount: attemptCount,
                 lastError: lastError,
+                conflictJson: conflictJson,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
