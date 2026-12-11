@@ -30,6 +30,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
   bool _checkInNow = true;
   late final _rate = moneyController(_roomRate(_cycle));
   final _deposit = TextEditingController();
+  final _dueDay = TextEditingController();
+  DepositPlan _depositPlan = noDepositPayment;
 
   int? _roomRate(BillingCycle c) => switch (c) {
         BillingCycle.monthly => widget.room.monthlyRateCents,
@@ -51,6 +53,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
   void initState() {
     super.initState();
     _rate.addListener(() => setState(() {})); // live stay total
+    _deposit.addListener(() => setState(() {})); // show deposit options
     if (_cycle != BillingCycle.monthly) _end = DateTime(_start.year, _start.month, _start.day + 1, 12);
   }
 
@@ -58,6 +61,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
   void dispose() {
     _rate.dispose();
     _deposit.dispose();
+    _dueDay.dispose();
     super.dispose();
   }
 
@@ -84,6 +88,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
             rateCents: parseSoles(_rate.text)!,
             depositCents: parseSoles(_deposit.text) ?? 0,
             checkInNow: _checkInNow,
+            dueDay: int.tryParse(_dueDay.text),
+            deposit: _depositPlan,
           ),
       success: _checkInNow ? 'Ingreso registrado' : 'Reserva registrada',
     );
@@ -149,7 +155,24 @@ class _ContractFormPageState extends State<ContractFormPage> {
               label: 'Tarifa ${billingCycleLabel[_cycle]!.toLowerCase()}',
               required: true,
             ),
-            MoneyField(controller: _deposit, label: 'Garantía'),
+            if (_cycle == BillingCycle.monthly)
+              TextFormField(
+                controller: _dueDay,
+                decoration: InputDecoration(
+                  labelText: 'Día de pago mensual (1-31)',
+                  hintText: 'Por defecto: día ${_start.day}',
+                  helperText: 'Si el mes es más corto se cobra el último día',
+                ),
+                keyboardType: TextInputType.number,
+                validator: (v) {
+                  if ((v ?? '').trim().isEmpty) return null;
+                  final d = int.tryParse(v!.trim());
+                  return d == null || d < 1 || d > 31 ? 'Entre 1 y 31' : null;
+                },
+              ),
+            MoneyField(controller: _deposit, label: 'Garantía (vacío = sin garantía)'),
+            if (_checkInNow && (parseSolesOrNull(_deposit.text) ?? 0) > 0)
+              DepositPlanEditor(onChanged: (p) => _depositPlan = p),
             if (total != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -179,5 +202,86 @@ int? parseSolesOrNull(String s) {
     return parseSoles(s);
   } on FormatException {
     return null;
+  }
+}
+
+
+/// "¿Dio la garantía?" — received now (method) or pending, optionally in installments.
+class DepositPlanEditor extends StatefulWidget {
+  const DepositPlanEditor({super.key, required this.onChanged});
+  final ValueChanged<DepositPlan> onChanged;
+
+  @override
+  State<DepositPlanEditor> createState() => _DepositPlanEditorState();
+}
+
+class _DepositPlanEditorState extends State<DepositPlanEditor> {
+  bool _received = true;
+  PaymentMethod _method = PaymentMethod.cash;
+  int _count = 1;
+  InstallmentInterval _every = InstallmentInterval.monthly;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _emit());
+  }
+
+  void _emit() => widget.onChanged((paidWith: _received ? _method : null, installments: _count, every: _every));
+
+  void _set(VoidCallback f) {
+    setState(f);
+    _emit();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(_count == 1 ? '¿Entregó la garantía ahora?' : '¿Pagó la primera cuota ahora?'),
+            value: _received,
+            onChanged: (v) => _set(() => _received = v),
+          ),
+          if (_received)
+            DropdownButtonFormField<PaymentMethod>(
+              initialValue: _method,
+              decoration: const InputDecoration(labelText: 'Medio de pago'),
+              items: [for (final m in PaymentMethod.values) DropdownMenuItem(value: m, child: Text(paymentMethodLabel[m]!))],
+              onChanged: (v) => _set(() => _method = v!),
+            ),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                initialValue: _count,
+                decoration: const InputDecoration(labelText: 'Garantía en cuotas'),
+                items: [
+                  for (final n in [1, 2, 3, 4, 6]) DropdownMenuItem(value: n, child: Text(n == 1 ? 'Un solo pago' : '$n cuotas')),
+                ],
+                onChanged: (v) => _set(() => _count = v!),
+              ),
+            ),
+            if (_count > 1) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<InstallmentInterval>(
+                  initialValue: _every,
+                  decoration: const InputDecoration(labelText: 'Frecuencia'),
+                  items: [
+                    for (final i in InstallmentInterval.values)
+                      DropdownMenuItem(value: i, child: Text(installmentIntervalLabel[i]!)),
+                  ],
+                  onChanged: (v) => _set(() => _every = v!),
+                ),
+              ),
+            ],
+          ]),
+        ]),
+      ),
+    );
   }
 }

@@ -58,6 +58,7 @@ class Contracts extends Table with SyncColumns {
   IntColumn get depositCents => integer().withDefault(const Constant(0))();
   DateTimeColumn get checkedInAt => dateTime().nullable()();
   DateTimeColumn get checkedOutAt => dateTime().nullable()();
+  IntColumn get dueDay => integer().nullable()(); // monthly pay day 1..31 (null = start day)
 }
 
 // Ledger tables are append-only: corrections insert a row pointing at voids*Id.
@@ -78,6 +79,7 @@ class Payments extends Table with SyncColumns {
   DateTimeColumn get paidAt => dateTime()();
   TextColumn get reference => text().withDefault(const Constant(''))();
   TextColumn get voidsPaymentId => text().nullable()();
+  TextColumn get chargeId => text().nullable().references(Charges, #id)(); // null = oldest due first
 }
 
 class MeterReadings extends Table with SyncColumns {
@@ -149,12 +151,16 @@ class AppDb extends _$AppDb {
             ));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onUpgrade: (m, from, to) async {
           if (from < 2) await m.addColumn(syncQueue, syncQueue.conflictJson);
+          if (from < 3) {
+            await m.addColumn(contracts, contracts.dueDay);
+            await m.addColumn(payments, payments.chargeId);
+          }
         },
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );

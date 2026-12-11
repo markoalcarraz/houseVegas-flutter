@@ -19,8 +19,14 @@ class CollectionsView extends StatelessWidget {
     return StreamBuilder<List<ContractView>>(
       stream: db.watchContractViews(onlyActive: true),
       builder: (context, s) {
-        final list = [...?s.data]..sort((a, b) => b.balanceCents.compareTo(a.balanceCents));
+        final list = [...?s.data]..sort((a, b) {
+            final o = b.ledger.overdueCents.compareTo(a.ledger.overdueCents);
+            return o != 0 ? o : b.balanceCents.compareTo(a.balanceCents);
+          });
         final owed = list.fold(0, (t, v) => t + (v.balanceCents > 0 ? v.balanceCents : 0));
+        final overdue = list.fold(0, (t, v) => t + v.ledger.overdueCents);
+        final week = DateTime.now().add(const Duration(days: 7));
+        final soon = list.where((v) => v.ledger.nextDue?.charge.dueDate?.isBefore(week) ?? false).length;
         return ListView(
           padding: const EdgeInsets.all(12),
           children: [
@@ -31,6 +37,17 @@ class CollectionsView extends StatelessWidget {
                 trailing: Text(formatSoles(owed), style: Theme.of(context).textTheme.titleLarge),
               ),
             ),
+            Row(children: [
+              Expanded(
+                child: Card(
+                  color: overdue > 0 ? Colors.red.shade50 : null,
+                  child: ListTile(title: const Text('Vencido'), subtitle: Text(formatSoles(overdue))),
+                ),
+              ),
+              Expanded(
+                child: Card(child: ListTile(title: const Text('Vence en 7 días'), subtitle: Text('$soon contratos'))),
+              ),
+            ]),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.event_repeat),
               label: Text('Generar alquileres de ${periodOf(DateTime.now())}'),
@@ -54,7 +71,11 @@ class CollectionsView extends StatelessWidget {
               ListTile(
                 leading: CircleAvatar(child: Text(v.room.code, style: const TextStyle(fontSize: 12))),
                 title: Text(v.occupant.fullName),
-                subtitle: Text(billingCycleLabel[v.contract.billingCycle]!),
+                subtitle: Text([
+                  billingCycleLabel[v.contract.billingCycle]!,
+                  if (v.ledger.overdueCents > 0) 'Vencido ${formatSoles(v.ledger.overdueCents)}',
+                  if (v.ledger.nextDue != null) 'Próx. ${formatDate(v.ledger.nextDue!.charge.dueDate!)}',
+                ].join(' · ')),
                 trailing: Text(
                   formatSoles(v.balanceCents),
                   style: TextStyle(

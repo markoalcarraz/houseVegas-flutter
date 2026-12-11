@@ -4,6 +4,7 @@ import '../data/local/maintenance_ops.dart';
 import '../domain/enums.dart';
 import '../domain/labels.dart';
 import '../domain/money.dart';
+import '../notifications.dart';
 import '../session.dart';
 import 'widgets.dart';
 
@@ -60,6 +61,31 @@ class _SettingsPageState extends State<SettingsPage> {
               },
               child: const Text('Guardar tarifas'),
             ),
+            if (Notifier.supported) ...[
+              const SectionTitle('Notificaciones'),
+              StreamBuilder<String?>(
+                stream: session.db.watchMeta('notify_enabled'),
+                builder: (_, s) => SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Avisar vencimientos'),
+                  subtitle: const Text('Alquileres, cuotas, pagos vencidos y fin de estadías'),
+                  value: s.data != 'false',
+                  onChanged: (v) => session.db.setMeta('notify_enabled', '$v'),
+                ),
+              ),
+              StreamBuilder<String?>(
+                stream: session.db.watchMeta('notify_days_before'),
+                builder: (_, s) => DropdownButtonFormField<int>(
+                  initialValue: int.tryParse(s.data ?? '') ?? 3,
+                  decoration: const InputDecoration(labelText: 'Avisar con anticipación'),
+                  items: [
+                    for (final d in [0, 1, 2, 3, 5, 7])
+                      DropdownMenuItem(value: d, child: Text(d == 0 ? 'Solo el mismo día' : '$d días antes')),
+                  ],
+                  onChanged: (v) => session.db.setMeta('notify_days_before', '$v'),
+                ),
+              ),
+            ],
             const SectionTitle('Equipo'),
             ListTile(contentPadding: EdgeInsets.zero, title: const Text('Servidor'), subtitle: Text(session.serverUrl)),
             ListTile(contentPadding: EdgeInsets.zero, title: const Text('ID de dispositivo'), subtitle: Text(session.deviceId)),

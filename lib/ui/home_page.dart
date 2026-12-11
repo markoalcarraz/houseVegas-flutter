@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../domain/labels.dart';
+import '../notifications.dart';
 import '../session.dart';
 import 'collections_page.dart';
 import 'floors_page.dart';
@@ -20,6 +23,26 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
+  StreamSubscription<void>? _reminders;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final db = Session.of(context).db;
+      Notifier.loggedIn = true;
+      _reminders = Notifier.watch(db);
+      Notifier.reschedule(db);
+      Notifier.consumePending(); // app opened from a notification
+    });
+  }
+
+  @override
+  void dispose() {
+    _reminders?.cancel();
+    Notifier.loggedIn = false;
+    super.dispose();
+  }
 
   static const _titles = ['Pisos', 'Cobranza', 'Incidencias', 'Más'];
 
@@ -84,7 +107,9 @@ class _HomePageState extends State<HomePage> {
           : null,
       ok: 'Cerrar sesión',
     );
-    if (ok) await session.logout();
+    if (!ok) return;
+    await Notifier.cancelAll();
+    await session.logout();
   }
 }
 

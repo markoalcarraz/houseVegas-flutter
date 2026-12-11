@@ -32,3 +32,11 @@ enum TicketStatus { open, inProgress, resolved, cancelled }
 enum TicketPriority { low, medium, high }
 
 enum UserRole { admin, operator }
+
+// ---- local only (not stored / not synced) ----
+
+/// Per-charge payment state, derived by [allocatePayments].
+enum ChargeState { paid, partial, pending, overdue }
+
+/// Spacing between installments (cuotas).
+enum InstallmentInterval { weekly, biweekly, monthly }

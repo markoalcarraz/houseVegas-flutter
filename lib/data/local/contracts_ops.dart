@@ -7,12 +7,18 @@ import 'db.dart';
 import 'ledger_ops.dart';
 
 class ContractView {
-  ContractView(this.contract, this.room, this.occupant, this.balanceCents);
+  ContractView(this.contract, this.room, this.occupant, this.ledger);
   final Contract contract;
   final Room room;
   final Occupant occupant;
-  final int balanceCents;
+  final LedgerSummary ledger;
+  int get balanceCents => ledger.balanceCents;
 }
+
+/// How the deposit (garantía) is handled at check-in.
+typedef DepositPlan = ({PaymentMethod? paidWith, int installments, InstallmentInterval every});
+
+const DepositPlan noDepositPayment = (paidWith: null, installments: 1, every: InstallmentInterval.monthly);
 
 class ContractDetail {
   ContractDetail(this.view, this.charges, this.payments);
@@ -77,8 +83,11 @@ extension ContractOps on AppDb {
     required int rateCents,
     int depositCents = 0,
     bool checkInNow = false,
+    int? dueDay,
+    DepositPlan deposit = noDepositPayment,
   }) {
     validateContract(cycle: cycle, start: start, end: end, rateCents: rateCents, depositCents: depositCents);
+    validateDueDay(dueDay);
     return transaction(() async {
       await _assertRoomAvailable(roomId, start, end, active: checkInNow);
       final now = DateTime.now();
@@ -94,14 +103,15 @@ extension ContractOps on AppDb {
           rateCents: rateCents,
           depositCents: Value(depositCents),
           checkedInAt: Value(checkInNow ? now : null),
+          dueDay: Value(cycle == BillingCycle.monthly ? dueDay : null),
         ),
       );
-      if (checkInNow) await _chargeOnCheckIn(c);
+      if (checkInNow) await _chargeOnCheckIn(c, deposit);
       return c.id;
     });
   }
 
-  Future<void> checkIn(String id) => transaction(() async {
+  Future<void> checkIn(String id, {DepositPlan deposit = noDepositPayment}) => transaction(() async {
         final c = await _contract(id);
         if (c.status != ContractStatus.reserved) throw DomainException('Solo se puede ingresar una reserva');
         await _assertRoomAvailable(c.roomId, c.startAt, c.endAt, active: true, excludeId: id);
@@ -109,8 +119,46 @@ extension ContractOps on AppDb {
           status: const Value(ContractStatus.active),
           checkedInAt: Value(DateTime.now()),
         ));
-        await _chargeOnCheckIn(row);
+        await _chargeOnCheckIn(row, deposit);
       });
+
+  /// Longer stay / lease: moves the end and, for active stays, charges the extra nights or hours.
+  Future<void> extendContract(String id, DateTime newEnd) => transaction(() async {
+        final c = await _contract(id);
+        if (c.status != ContractStatus.active && c.status != ContractStatus.reserved) {
+          throw DomainException('Solo se extienden contratos vigentes');
+        }
+        final oldEnd = c.endAt;
+        if (oldEnd != null && !newEnd.isAfter(oldEnd)) throw DomainException('La nueva fecha debe ser posterior');
+        validateContract(cycle: c.billingCycle, start: c.startAt, end: newEnd, rateCents: c.rateCents, depositCents: 0);
+        final others = await (select(contracts)
+              ..where((x) =>
+                  x.roomId.equals(c.roomId) & x.deletedAt.isNull() & x.status.isInValues(_open) & x.id.equals(id).not()))
+            .get();
+        if (others.any((o) => overlaps(c.startAt, newEnd, o.startAt, o.endAt))) {
+          throw DomainException('Se superpone con otra reserva de la habitación');
+        }
+        await updateSynced<Contract>(contracts, id, ContractsCompanion(endAt: Value(newEnd)));
+        if (c.status == ContractStatus.active && c.billingCycle != BillingCycle.monthly && oldEnd != null) {
+          final extra = stayUnits(c.billingCycle, c.startAt, newEnd) - stayUnits(c.billingCycle, c.startAt, oldEnd);
+          if (extra > 0) {
+            final unit = c.billingCycle == BillingCycle.nightly ? 'noche' : 'hora';
+            await addCharge(
+              contractId: id,
+              type: ChargeType.rent,
+              amountCents: c.rateCents * extra,
+              dueDate: DateTime.now(),
+              description: 'Extensión: $extra $unit${extra == 1 ? '' : 's'}',
+            );
+          }
+        }
+      });
+
+  /// Change the monthly pay day of a lease (affects future rent charges and reminders).
+  Future<void> setDueDay(String id, int? dueDay) {
+    validateDueDay(dueDay);
+    return updateSynced<Contract>(contracts, id, ContractsCompanion(dueDay: Value(dueDay)));
+  }
 
   Future<void> checkOut(String id) => transaction(() async {
         final c = await _contract(id);
@@ -157,10 +205,24 @@ extension ContractOps on AppDb {
     }
   }
 
-  /// Deposit + first rent (whole stay for nightly/hourly, first month for monthly).
-  Future<void> _chargeOnCheckIn(Contract c) async {
+  /// Deposit (optionally in installments / received now) + first rent
+  /// (whole stay for nightly/hourly, first month — due at move-in — for monthly).
+  Future<void> _chargeOnCheckIn(Contract c, DepositPlan deposit) async {
+    final today = DateTime.now();
     if (c.depositCents > 0) {
-      await addCharge(contractId: c.id, type: ChargeType.deposit, amountCents: c.depositCents, description: 'Garantía');
+      final cuotas = await addInstallments(
+        contractId: c.id,
+        type: ChargeType.deposit,
+        totalCents: c.depositCents,
+        count: deposit.installments,
+        firstDue: DateTime(today.year, today.month, today.day),
+        every: deposit.every,
+        description: 'Garantía',
+      );
+      if (deposit.paidWith != null) {
+        await addPayment(
+            contractId: c.id, amountCents: cuotas.first.amountCents, method: deposit.paidWith!, chargeId: cuotas.first.id);
+      }
     }
     if (c.billingCycle == BillingCycle.monthly) {
       final period = periodOf(c.startAt);
@@ -169,7 +231,7 @@ extension ContractOps on AppDb {
         type: ChargeType.rent,
         amountCents: c.rateCents,
         period: period,
-        dueDate: monthlyDueDate(c.startAt, period),
+        dueDate: DateTime(c.startAt.year, c.startAt.month, c.startAt.day),
         description: 'Alquiler $period',
       );
     } else {
@@ -204,13 +266,15 @@ extension ContractOps on AppDb {
           (onlyActive ? contracts.status.equalsValue(ContractStatus.active) : const Constant(true)))
       ..orderBy([OrderingTerm.desc(contracts.startAt)]);
     final rows = await q.get();
-    final balances = await contractBalances(rows.map((r) => r.readTable(contracts).id).toList());
+    final ledgers = await ledgerSummaries(rows.map((r) => r.readTable(contracts).id).toList(), DateTime.now());
     return [
       for (final r in rows)
         ContractView(r.readTable(contracts), r.readTable(rooms), r.readTable(occupants),
-            balances[r.readTable(contracts).id] ?? 0),
+            ledgers[r.readTable(contracts).id] ?? LedgerSummary.empty),
     ];
   }
+
+  Future<List<ContractView>> activeContractViews() => _loadViews(onlyActive: true);
 
   Stream<ContractDetail?> watchContractDetail(String id) =>
       customSelect('SELECT 1', readsFrom: {contracts, rooms, occupants, charges, payments})

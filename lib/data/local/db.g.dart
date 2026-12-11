@@ -1652,6 +1652,15 @@ class $ContractsTable extends Contracts
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dueDayMeta = const VerificationMeta('dueDay');
+  @override
+  late final GeneratedColumn<int> dueDay = GeneratedColumn<int>(
+    'due_day',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1670,6 +1679,7 @@ class $ContractsTable extends Contracts
     depositCents,
     checkedInAt,
     checkedOutAt,
+    dueDay,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1775,6 +1785,12 @@ class $ContractsTable extends Contracts
         ),
       );
     }
+    if (data.containsKey('due_day')) {
+      context.handle(
+        _dueDayMeta,
+        dueDay.isAcceptableOrUnknown(data['due_day']!, _dueDayMeta),
+      );
+    }
     return context;
   }
 
@@ -1854,6 +1870,10 @@ class $ContractsTable extends Contracts
         DriftSqlType.dateTime,
         data['${effectivePrefix}checked_out_at'],
       ),
+      dueDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}due_day'],
+      ),
     );
   }
 
@@ -1889,6 +1909,7 @@ class Contract extends DataClass implements Insertable<Contract> {
   final int depositCents;
   final DateTime? checkedInAt;
   final DateTime? checkedOutAt;
+  final int? dueDay;
   const Contract({
     required this.id,
     required this.version,
@@ -1906,6 +1927,7 @@ class Contract extends DataClass implements Insertable<Contract> {
     required this.depositCents,
     this.checkedInAt,
     this.checkedOutAt,
+    this.dueDay,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1946,6 +1968,9 @@ class Contract extends DataClass implements Insertable<Contract> {
     if (!nullToAbsent || checkedOutAt != null) {
       map['checked_out_at'] = Variable<DateTime>(checkedOutAt);
     }
+    if (!nullToAbsent || dueDay != null) {
+      map['due_day'] = Variable<int>(dueDay);
+    }
     return map;
   }
 
@@ -1975,6 +2000,9 @@ class Contract extends DataClass implements Insertable<Contract> {
       checkedOutAt: checkedOutAt == null && nullToAbsent
           ? const Value.absent()
           : Value(checkedOutAt),
+      dueDay: dueDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDay),
     );
   }
 
@@ -2006,6 +2034,7 @@ class Contract extends DataClass implements Insertable<Contract> {
       depositCents: serializer.fromJson<int>(json['depositCents']),
       checkedInAt: serializer.fromJson<DateTime?>(json['checkedInAt']),
       checkedOutAt: serializer.fromJson<DateTime?>(json['checkedOutAt']),
+      dueDay: serializer.fromJson<int?>(json['dueDay']),
     );
   }
   @override
@@ -2034,6 +2063,7 @@ class Contract extends DataClass implements Insertable<Contract> {
       'depositCents': serializer.toJson<int>(depositCents),
       'checkedInAt': serializer.toJson<DateTime?>(checkedInAt),
       'checkedOutAt': serializer.toJson<DateTime?>(checkedOutAt),
+      'dueDay': serializer.toJson<int?>(dueDay),
     };
   }
 
@@ -2054,6 +2084,7 @@ class Contract extends DataClass implements Insertable<Contract> {
     int? depositCents,
     Value<DateTime?> checkedInAt = const Value.absent(),
     Value<DateTime?> checkedOutAt = const Value.absent(),
+    Value<int?> dueDay = const Value.absent(),
   }) => Contract(
     id: id ?? this.id,
     version: version ?? this.version,
@@ -2071,6 +2102,7 @@ class Contract extends DataClass implements Insertable<Contract> {
     depositCents: depositCents ?? this.depositCents,
     checkedInAt: checkedInAt.present ? checkedInAt.value : this.checkedInAt,
     checkedOutAt: checkedOutAt.present ? checkedOutAt.value : this.checkedOutAt,
+    dueDay: dueDay.present ? dueDay.value : this.dueDay,
   );
   Contract copyWithCompanion(ContractsCompanion data) {
     return Contract(
@@ -2102,6 +2134,7 @@ class Contract extends DataClass implements Insertable<Contract> {
       checkedOutAt: data.checkedOutAt.present
           ? data.checkedOutAt.value
           : this.checkedOutAt,
+      dueDay: data.dueDay.present ? data.dueDay.value : this.dueDay,
     );
   }
 
@@ -2123,7 +2156,8 @@ class Contract extends DataClass implements Insertable<Contract> {
           ..write('rateCents: $rateCents, ')
           ..write('depositCents: $depositCents, ')
           ..write('checkedInAt: $checkedInAt, ')
-          ..write('checkedOutAt: $checkedOutAt')
+          ..write('checkedOutAt: $checkedOutAt, ')
+          ..write('dueDay: $dueDay')
           ..write(')'))
         .toString();
   }
@@ -2146,6 +2180,7 @@ class Contract extends DataClass implements Insertable<Contract> {
     depositCents,
     checkedInAt,
     checkedOutAt,
+    dueDay,
   );
   @override
   bool operator ==(Object other) =>
@@ -2166,7 +2201,8 @@ class Contract extends DataClass implements Insertable<Contract> {
           other.rateCents == this.rateCents &&
           other.depositCents == this.depositCents &&
           other.checkedInAt == this.checkedInAt &&
-          other.checkedOutAt == this.checkedOutAt);
+          other.checkedOutAt == this.checkedOutAt &&
+          other.dueDay == this.dueDay);
 }
 
 class ContractsCompanion extends UpdateCompanion<Contract> {
@@ -2186,6 +2222,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
   final Value<int> depositCents;
   final Value<DateTime?> checkedInAt;
   final Value<DateTime?> checkedOutAt;
+  final Value<int?> dueDay;
   final Value<int> rowid;
   const ContractsCompanion({
     this.id = const Value.absent(),
@@ -2204,6 +2241,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
     this.depositCents = const Value.absent(),
     this.checkedInAt = const Value.absent(),
     this.checkedOutAt = const Value.absent(),
+    this.dueDay = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ContractsCompanion.insert({
@@ -2223,6 +2261,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
     this.depositCents = const Value.absent(),
     this.checkedInAt = const Value.absent(),
     this.checkedOutAt = const Value.absent(),
+    this.dueDay = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : roomId = Value(roomId),
        occupantId = Value(occupantId),
@@ -2247,6 +2286,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
     Expression<int>? depositCents,
     Expression<DateTime>? checkedInAt,
     Expression<DateTime>? checkedOutAt,
+    Expression<int>? dueDay,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2266,6 +2306,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
       if (depositCents != null) 'deposit_cents': depositCents,
       if (checkedInAt != null) 'checked_in_at': checkedInAt,
       if (checkedOutAt != null) 'checked_out_at': checkedOutAt,
+      if (dueDay != null) 'due_day': dueDay,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2287,6 +2328,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
     Value<int>? depositCents,
     Value<DateTime?>? checkedInAt,
     Value<DateTime?>? checkedOutAt,
+    Value<int?>? dueDay,
     Value<int>? rowid,
   }) {
     return ContractsCompanion(
@@ -2306,6 +2348,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
       depositCents: depositCents ?? this.depositCents,
       checkedInAt: checkedInAt ?? this.checkedInAt,
       checkedOutAt: checkedOutAt ?? this.checkedOutAt,
+      dueDay: dueDay ?? this.dueDay,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2367,6 +2410,9 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
     if (checkedOutAt.present) {
       map['checked_out_at'] = Variable<DateTime>(checkedOutAt.value);
     }
+    if (dueDay.present) {
+      map['due_day'] = Variable<int>(dueDay.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2392,6 +2438,7 @@ class ContractsCompanion extends UpdateCompanion<Contract> {
           ..write('depositCents: $depositCents, ')
           ..write('checkedInAt: $checkedInAt, ')
           ..write('checkedOutAt: $checkedOutAt, ')
+          ..write('dueDay: $dueDay, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3307,6 +3354,20 @@ class $PaymentsTable extends Payments with TableInfo<$PaymentsTable, Payment> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _chargeIdMeta = const VerificationMeta(
+    'chargeId',
+  );
+  @override
+  late final GeneratedColumn<String> chargeId = GeneratedColumn<String>(
+    'charge_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES charges (id)',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3321,6 +3382,7 @@ class $PaymentsTable extends Payments with TableInfo<$PaymentsTable, Payment> {
     paidAt,
     reference,
     voidsPaymentId,
+    chargeId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3403,6 +3465,12 @@ class $PaymentsTable extends Payments with TableInfo<$PaymentsTable, Payment> {
         ),
       );
     }
+    if (data.containsKey('charge_id')) {
+      context.handle(
+        _chargeIdMeta,
+        chargeId.isAcceptableOrUnknown(data['charge_id']!, _chargeIdMeta),
+      );
+    }
     return context;
   }
 
@@ -3464,6 +3532,10 @@ class $PaymentsTable extends Payments with TableInfo<$PaymentsTable, Payment> {
         DriftSqlType.string,
         data['${effectivePrefix}voids_payment_id'],
       ),
+      chargeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}charge_id'],
+      ),
     );
   }
 
@@ -3491,6 +3563,7 @@ class Payment extends DataClass implements Insertable<Payment> {
   final DateTime paidAt;
   final String reference;
   final String? voidsPaymentId;
+  final String? chargeId;
   const Payment({
     required this.id,
     required this.version,
@@ -3504,6 +3577,7 @@ class Payment extends DataClass implements Insertable<Payment> {
     required this.paidAt,
     required this.reference,
     this.voidsPaymentId,
+    this.chargeId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3532,6 +3606,9 @@ class Payment extends DataClass implements Insertable<Payment> {
     if (!nullToAbsent || voidsPaymentId != null) {
       map['voids_payment_id'] = Variable<String>(voidsPaymentId);
     }
+    if (!nullToAbsent || chargeId != null) {
+      map['charge_id'] = Variable<String>(chargeId);
+    }
     return map;
   }
 
@@ -3553,6 +3630,9 @@ class Payment extends DataClass implements Insertable<Payment> {
       voidsPaymentId: voidsPaymentId == null && nullToAbsent
           ? const Value.absent()
           : Value(voidsPaymentId),
+      chargeId: chargeId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(chargeId),
     );
   }
 
@@ -3578,6 +3658,7 @@ class Payment extends DataClass implements Insertable<Payment> {
       paidAt: serializer.fromJson<DateTime>(json['paidAt']),
       reference: serializer.fromJson<String>(json['reference']),
       voidsPaymentId: serializer.fromJson<String?>(json['voidsPaymentId']),
+      chargeId: serializer.fromJson<String?>(json['chargeId']),
     );
   }
   @override
@@ -3600,6 +3681,7 @@ class Payment extends DataClass implements Insertable<Payment> {
       'paidAt': serializer.toJson<DateTime>(paidAt),
       'reference': serializer.toJson<String>(reference),
       'voidsPaymentId': serializer.toJson<String?>(voidsPaymentId),
+      'chargeId': serializer.toJson<String?>(chargeId),
     };
   }
 
@@ -3616,6 +3698,7 @@ class Payment extends DataClass implements Insertable<Payment> {
     DateTime? paidAt,
     String? reference,
     Value<String?> voidsPaymentId = const Value.absent(),
+    Value<String?> chargeId = const Value.absent(),
   }) => Payment(
     id: id ?? this.id,
     version: version ?? this.version,
@@ -3631,6 +3714,7 @@ class Payment extends DataClass implements Insertable<Payment> {
     voidsPaymentId: voidsPaymentId.present
         ? voidsPaymentId.value
         : this.voidsPaymentId,
+    chargeId: chargeId.present ? chargeId.value : this.chargeId,
   );
   Payment copyWithCompanion(PaymentsCompanion data) {
     return Payment(
@@ -3654,6 +3738,7 @@ class Payment extends DataClass implements Insertable<Payment> {
       voidsPaymentId: data.voidsPaymentId.present
           ? data.voidsPaymentId.value
           : this.voidsPaymentId,
+      chargeId: data.chargeId.present ? data.chargeId.value : this.chargeId,
     );
   }
 
@@ -3671,7 +3756,8 @@ class Payment extends DataClass implements Insertable<Payment> {
           ..write('method: $method, ')
           ..write('paidAt: $paidAt, ')
           ..write('reference: $reference, ')
-          ..write('voidsPaymentId: $voidsPaymentId')
+          ..write('voidsPaymentId: $voidsPaymentId, ')
+          ..write('chargeId: $chargeId')
           ..write(')'))
         .toString();
   }
@@ -3690,6 +3776,7 @@ class Payment extends DataClass implements Insertable<Payment> {
     paidAt,
     reference,
     voidsPaymentId,
+    chargeId,
   );
   @override
   bool operator ==(Object other) =>
@@ -3706,7 +3793,8 @@ class Payment extends DataClass implements Insertable<Payment> {
           other.method == this.method &&
           other.paidAt == this.paidAt &&
           other.reference == this.reference &&
-          other.voidsPaymentId == this.voidsPaymentId);
+          other.voidsPaymentId == this.voidsPaymentId &&
+          other.chargeId == this.chargeId);
 }
 
 class PaymentsCompanion extends UpdateCompanion<Payment> {
@@ -3722,6 +3810,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
   final Value<DateTime> paidAt;
   final Value<String> reference;
   final Value<String?> voidsPaymentId;
+  final Value<String?> chargeId;
   final Value<int> rowid;
   const PaymentsCompanion({
     this.id = const Value.absent(),
@@ -3736,6 +3825,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
     this.paidAt = const Value.absent(),
     this.reference = const Value.absent(),
     this.voidsPaymentId = const Value.absent(),
+    this.chargeId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PaymentsCompanion.insert({
@@ -3751,6 +3841,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
     required DateTime paidAt,
     this.reference = const Value.absent(),
     this.voidsPaymentId = const Value.absent(),
+    this.chargeId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : contractId = Value(contractId),
        amountCents = Value(amountCents),
@@ -3769,6 +3860,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
     Expression<DateTime>? paidAt,
     Expression<String>? reference,
     Expression<String>? voidsPaymentId,
+    Expression<String>? chargeId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3784,6 +3876,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
       if (paidAt != null) 'paid_at': paidAt,
       if (reference != null) 'reference': reference,
       if (voidsPaymentId != null) 'voids_payment_id': voidsPaymentId,
+      if (chargeId != null) 'charge_id': chargeId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3801,6 +3894,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
     Value<DateTime>? paidAt,
     Value<String>? reference,
     Value<String?>? voidsPaymentId,
+    Value<String?>? chargeId,
     Value<int>? rowid,
   }) {
     return PaymentsCompanion(
@@ -3816,6 +3910,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
       paidAt: paidAt ?? this.paidAt,
       reference: reference ?? this.reference,
       voidsPaymentId: voidsPaymentId ?? this.voidsPaymentId,
+      chargeId: chargeId ?? this.chargeId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3863,6 +3958,9 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
     if (voidsPaymentId.present) {
       map['voids_payment_id'] = Variable<String>(voidsPaymentId.value);
     }
+    if (chargeId.present) {
+      map['charge_id'] = Variable<String>(chargeId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3884,6 +3982,7 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
           ..write('paidAt: $paidAt, ')
           ..write('reference: $reference, ')
           ..write('voidsPaymentId: $voidsPaymentId, ')
+          ..write('chargeId: $chargeId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7293,6 +7392,7 @@ typedef $$ContractsTableCreateCompanionBuilder = ContractsCompanion Function({
   Value<int> depositCents,
   Value<DateTime?> checkedInAt,
   Value<DateTime?> checkedOutAt,
+  Value<int?> dueDay,
   Value<int> rowid,
 });
 typedef $$ContractsTableUpdateCompanionBuilder = ContractsCompanion Function({
@@ -7312,6 +7412,7 @@ typedef $$ContractsTableUpdateCompanionBuilder = ContractsCompanion Function({
   Value<int> depositCents,
   Value<DateTime?> checkedInAt,
   Value<DateTime?> checkedOutAt,
+  Value<int?> dueDay,
   Value<int> rowid,
 });
 
@@ -7471,6 +7572,11 @@ class $$ContractsTableFilterComposer
 
   ColumnFilters<DateTime> get checkedOutAt => $composableBuilder(
     column: $table.checkedOutAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dueDay => $composableBuilder(
+    column: $table.dueDay,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7650,6 +7756,11 @@ class $$ContractsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get dueDay => $composableBuilder(
+    column: $table.dueDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RoomsTableOrderingComposer get roomId {
     final $$RoomsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7759,6 +7870,9 @@ class $$ContractsTableAnnotationComposer
     column: $table.checkedOutAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get dueDay =>
+      $composableBuilder(column: $table.dueDay, builder: (column) => column);
 
   $$RoomsTableAnnotationComposer get roomId {
     final $$RoomsTableAnnotationComposer composer = $composerBuilder(
@@ -7906,6 +8020,7 @@ class $$ContractsTableTableManager
                 Value<int> depositCents = const Value.absent(),
                 Value<DateTime?> checkedInAt = const Value.absent(),
                 Value<DateTime?> checkedOutAt = const Value.absent(),
+                Value<int?> dueDay = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ContractsCompanion(
                 id: id,
@@ -7924,6 +8039,7 @@ class $$ContractsTableTableManager
                 depositCents: depositCents,
                 checkedInAt: checkedInAt,
                 checkedOutAt: checkedOutAt,
+                dueDay: dueDay,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7944,6 +8060,7 @@ class $$ContractsTableTableManager
                 Value<int> depositCents = const Value.absent(),
                 Value<DateTime?> checkedInAt = const Value.absent(),
                 Value<DateTime?> checkedOutAt = const Value.absent(),
+                Value<int?> dueDay = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ContractsCompanion.insert(
                 id: id,
@@ -7962,6 +8079,7 @@ class $$ContractsTableTableManager
                 depositCents: depositCents,
                 checkedInAt: checkedInAt,
                 checkedOutAt: checkedOutAt,
+                dueDay: dueDay,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -8148,6 +8266,25 @@ final class $$ChargesTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<$PaymentsTable, List<Payment>> _paymentsRefsTable(
+    _$AppDb db,
+  ) => MultiTypedResultKey.fromTable(
+    db.payments,
+    aliasName: 'charges__id__payments__charge_id',
+  );
+
+  $$PaymentsTableProcessedTableManager get paymentsRefs {
+    final manager = $$PaymentsTableTableManager(
+      $_db,
+      $_db.payments,
+    ).filter((f) => f.chargeId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_paymentsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ChargesTableFilterComposer extends Composer<_$AppDb, $ChargesTable> {
@@ -8241,6 +8378,31 @@ class $$ChargesTableFilterComposer extends Composer<_$AppDb, $ChargesTable> {
           ),
     );
     return composer;
+  }
+
+  Expression<bool> paymentsRefs(
+    Expression<bool> Function($$PaymentsTableFilterComposer f) f,
+  ) {
+    final $$PaymentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.payments,
+      getReferencedColumn: (t) => t.chargeId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentsTableFilterComposer(
+            $db: $db,
+            $table: $db.payments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -8412,6 +8574,31 @@ class $$ChargesTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> paymentsRefs<T extends Object>(
+    Expression<T> Function($$PaymentsTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.payments,
+      getReferencedColumn: (t) => t.chargeId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.payments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ChargesTableTableManager
@@ -8427,7 +8614,7 @@ class $$ChargesTableTableManager
           $$ChargesTableUpdateCompanionBuilder,
           (Charge, $$ChargesTableReferences),
           Charge,
-          PrefetchHooks Function({bool contractId})
+          PrefetchHooks Function({bool contractId, bool paymentsRefs})
         > {
   $$ChargesTableTableManager(_$AppDb db, $ChargesTable table)
     : super(
@@ -8512,10 +8699,10 @@ class $$ChargesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({contractId = false}) {
+          prefetchHooksCallback: ({contractId = false, paymentsRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [],
+              explicitlyWatchedTables: [if (paymentsRefs) db.payments],
               addJoins:
                   <
                     T extends TableManagerState<
@@ -8547,7 +8734,24 @@ class $$ChargesTableTableManager
                     return state;
                   },
               getPrefetchedDataCallback: (items) async {
-                return [];
+                return [
+                  if (paymentsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      Charge,
+                      $ChargesTable,
+                      Payment,
+                      $PaymentsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$ChargesTableReferences
+                          ._paymentsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$ChargesTableReferences(db, table, p0).paymentsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'charge_id',
+                      typedResults: items,
+                    ),
+                ];
               },
             );
           },
@@ -8567,7 +8771,7 @@ typedef $$ChargesTableProcessedTableManager =
       $$ChargesTableUpdateCompanionBuilder,
       (Charge, $$ChargesTableReferences),
       Charge,
-      PrefetchHooks Function({bool contractId})
+      PrefetchHooks Function({bool contractId, bool paymentsRefs})
     >;
 typedef $$PaymentsTableCreateCompanionBuilder = PaymentsCompanion Function({
   Value<String> id,
@@ -8582,6 +8786,7 @@ typedef $$PaymentsTableCreateCompanionBuilder = PaymentsCompanion Function({
   required DateTime paidAt,
   Value<String> reference,
   Value<String?> voidsPaymentId,
+  Value<String?> chargeId,
   Value<int> rowid,
 });
 typedef $$PaymentsTableUpdateCompanionBuilder = PaymentsCompanion Function({
@@ -8597,6 +8802,7 @@ typedef $$PaymentsTableUpdateCompanionBuilder = PaymentsCompanion Function({
   Value<DateTime> paidAt,
   Value<String> reference,
   Value<String?> voidsPaymentId,
+  Value<String?> chargeId,
   Value<int> rowid,
 });
 
@@ -8615,6 +8821,23 @@ final class $$PaymentsTableReferences
       $_db.contracts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_contractIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ChargesTable _chargeIdTable(_$AppDb db) =>
+      db.charges.createAlias('payments__charge_id__charges__id');
+
+  $$ChargesTableProcessedTableManager? get chargeId {
+    final $_column = $_itemColumn<String>('charge_id');
+    if ($_column == null) return null;
+    final manager = $$ChargesTableTableManager(
+      $_db,
+      $_db.charges,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_chargeIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -8701,6 +8924,29 @@ class $$PaymentsTableFilterComposer extends Composer<_$AppDb, $PaymentsTable> {
           }) => $$ContractsTableFilterComposer(
             $db: $db,
             $table: $db.contracts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChargesTableFilterComposer get chargeId {
+    final $$ChargesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chargeId,
+      referencedTable: $db.charges,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChargesTableFilterComposer(
+            $db: $db,
+            $table: $db.charges,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -8797,6 +9043,29 @@ class $$PaymentsTableOrderingComposer
     );
     return composer;
   }
+
+  $$ChargesTableOrderingComposer get chargeId {
+    final $$ChargesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chargeId,
+      referencedTable: $db.charges,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChargesTableOrderingComposer(
+            $db: $db,
+            $table: $db.charges,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$PaymentsTableAnnotationComposer
@@ -8870,6 +9139,29 @@ class $$PaymentsTableAnnotationComposer
     );
     return composer;
   }
+
+  $$ChargesTableAnnotationComposer get chargeId {
+    final $$ChargesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chargeId,
+      referencedTable: $db.charges,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChargesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.charges,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$PaymentsTableTableManager
@@ -8885,7 +9177,7 @@ class $$PaymentsTableTableManager
           $$PaymentsTableUpdateCompanionBuilder,
           (Payment, $$PaymentsTableReferences),
           Payment,
-          PrefetchHooks Function({bool contractId})
+          PrefetchHooks Function({bool contractId, bool chargeId})
         > {
   $$PaymentsTableTableManager(_$AppDb db, $PaymentsTable table)
     : super(
@@ -8912,6 +9204,7 @@ class $$PaymentsTableTableManager
                 Value<DateTime> paidAt = const Value.absent(),
                 Value<String> reference = const Value.absent(),
                 Value<String?> voidsPaymentId = const Value.absent(),
+                Value<String?> chargeId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentsCompanion(
                 id: id,
@@ -8926,6 +9219,7 @@ class $$PaymentsTableTableManager
                 paidAt: paidAt,
                 reference: reference,
                 voidsPaymentId: voidsPaymentId,
+                chargeId: chargeId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8942,6 +9236,7 @@ class $$PaymentsTableTableManager
                 required DateTime paidAt,
                 Value<String> reference = const Value.absent(),
                 Value<String?> voidsPaymentId = const Value.absent(),
+                Value<String?> chargeId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentsCompanion.insert(
                 id: id,
@@ -8956,6 +9251,7 @@ class $$PaymentsTableTableManager
                 paidAt: paidAt,
                 reference: reference,
                 voidsPaymentId: voidsPaymentId,
+                chargeId: chargeId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -8966,7 +9262,7 @@ class $$PaymentsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({contractId = false}) {
+          prefetchHooksCallback: ({contractId = false, chargeId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -8997,6 +9293,17 @@ class $$PaymentsTableTableManager
                             .id,
                       ) as T;
                     }
+                    if (chargeId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.chargeId,
+                        referencedTable: $$PaymentsTableReferences
+                            ._chargeIdTable(db),
+                        referencedColumn: $$PaymentsTableReferences
+                            ._chargeIdTable(db)
+                            .id,
+                      ) as T;
+                    }
 
                     return state;
                   },
@@ -9021,7 +9328,7 @@ typedef $$PaymentsTableProcessedTableManager =
       $$PaymentsTableUpdateCompanionBuilder,
       (Payment, $$PaymentsTableReferences),
       Payment,
-      PrefetchHooks Function({bool contractId})
+      PrefetchHooks Function({bool contractId, bool chargeId})
     >;
 typedef $$MeterReadingsTableCreateCompanionBuilder =
     MeterReadingsCompanion Function({

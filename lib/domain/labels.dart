@@ -80,3 +80,16 @@ String formatDate(DateTime d) =>
 
 String formatDateTime(DateTime d) =>
     '${formatDate(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+const chargeStateLabel = {
+  ChargeState.paid: 'Pagado',
+  ChargeState.partial: 'Pago parcial',
+  ChargeState.pending: 'Pendiente',
+  ChargeState.overdue: 'Vencido',
+};
+
+const installmentIntervalLabel = {
+  InstallmentInterval.weekly: 'Semanal',
+  InstallmentInterval.biweekly: 'Quincenal',
+  InstallmentInterval.monthly: 'Mensual',
+};
